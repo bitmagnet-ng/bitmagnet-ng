@@ -6,15 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-- Live `v1.0.0-rc.5` soak verification and `1.0.0` GA release preparation (see [ROADMAP.md](ROADMAP.md)).
+## [1.0.0] - 2026-12-22
 
-### Security
+First stable `bitmagnet-ng` 1.x release, consolidating the React 19 Web UI, VitePress documentation, Prowlarr/RSS/import ingestion, built-in auth/RBAC with JWT revocation, pluggable external/Armiger classifiers, Torznab compound filtering and ID fallback search, background DHT peer refresh, and security/stability hardening verified across `v1.0.0-rc.1` through `v1.0.0-rc.6`.
 
-- Redacted `apikey`, `api_key`, and `token` query parameters in Prowlarr HTTP request error messages and logs while preserving wrapped sentinel errors (`errors.Is` / `errors.As`).
+### Added
+
+- Stripped common tracker prefixes (such as `www.UIndex.org -`) from torrent names before classification and TMDB search matching (#90).
 
 ### Fixed
 
-- Removed dead default DHT bootstrap nodes (`dht.anacrolix.link:42069`, `router.bittorrent.cloud:42069`, `router.bitcomet.com:6881`) that repeatedly failed DNS resolution during live soak testing.
+- Added missing `rss_poller` and `prowlarr_crawler` worker labels across all 15 Web UI locales and discovered queue names dynamically in the queue admin/purge and visualization views (#89).
+
+### Compatibility
+
+- Drop-in replacement for upstream `bitmagnet` `v0.10.x` (same binary name, CLI flags, environment variables, XDG paths, HTTP routes, and forward-only PostgreSQL 16/17 migrations). See [docs/reference/compatibility.md](docs/reference/compatibility.md) for 1.x SemVer guarantees.
+
+## [1.0.0-rc.6] - 2026-12-21
+
+### Security
+
+- Redacted `apikey`, `api_key`, and `token` query parameters in Prowlarr HTTP request error messages and logs while preserving wrapped sentinel errors (`errors.Is` / `errors.As`) (#91).
+
+### Fixed
+
+- Removed dead default DHT bootstrap nodes (`dht.anacrolix.link:42069`, `router.bittorrent.cloud:42069`, `router.bitcomet.com:6881`) that repeatedly failed DNS resolution during live soak testing (#91).
 
 ## [1.0.0-rc.5] - 2026-12-18
 
