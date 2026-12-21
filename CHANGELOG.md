@@ -6,7 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-- Live `v1.0.0-rc.4` soak verification and `1.0.0` GA release preparation (see [ROADMAP.md](ROADMAP.md)).
+- Live `v1.0.0-rc.5` soak verification and `1.0.0` GA release preparation (see [ROADMAP.md](ROADMAP.md)).
+
+### Security
+
+- Redacted `apikey`, `api_key`, and `token` query parameters in Prowlarr HTTP request error messages and logs while preserving wrapped sentinel errors (`errors.Is` / `errors.As`).
+
+### Fixed
+
+- Removed dead default DHT bootstrap nodes (`dht.anacrolix.link:42069`, `router.bittorrent.cloud:42069`, `router.bitcomet.com:6881`) that repeatedly failed DNS resolution during live soak testing.
+
+## [1.0.0-rc.5] - 2026-12-18
+
+### Added
+
+- Compound Torznab profile filtering (`required_tags`, `excluded_tags`, `min_seeders`, `include_tags`) and native `fallback_title_search` for unlinked torrents on ID queries (#88).
+- Tag removal and prefix replacement during torrent reprocessing, plus Armiger `mondrian`/`junk` signals and external `delete_tags` support (#88).
+- Opt-in background DHT peer refresh loop (`dht_crawler.peer_refresh_*`) with optional liveness-change classifier reprocessing (#88).
 
 ## [1.0.0-rc.4] - 2026-12-18
 
