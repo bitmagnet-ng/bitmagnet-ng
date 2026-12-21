@@ -24,13 +24,16 @@ type queueJobQueueFacet struct {
 
 func (queueJobQueueFacet) Values(ctx query.FacetContext) (map[string]string, error) {
 	q := ctx.Query().QueueJob
+
 	var queueNames []string
+
 	err := q.WithContext(ctx.Context()).Distinct(q.Queue).Pluck(q.Queue, &queueNames)
 	if err != nil {
 		return nil, err
 	}
 
 	values := make(map[string]string, len(queueNames))
+
 	for _, name := range queueNames {
 		if name != "" {
 			values[name] = name

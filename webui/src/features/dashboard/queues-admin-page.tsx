@@ -113,8 +113,7 @@ function PurgeJobsDialog({
     generated.QueueJobStatus[] | undefined
   >(undefined);
   const availableQueues =
-    queueNamesQuery.data?.aggregations.queue?.map((queue) => queue.value) ??
-    [];
+    queueNamesQuery.data?.aggregations.queue?.map((queue) => queue.value) ?? [];
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -183,9 +182,7 @@ function PurgeJobsDialog({
                   <span>{t("general.all")}</span>
                 </label>
                 {queueNamesQuery.isPending ? (
-                  <Loader2
-                    className="h-4 w-4 animate-spin text-muted-foreground"
-                  />
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                 ) : queueNamesQuery.isError ? (
                   <p className="text-xs text-destructive">
                     {t("general.error")}:{" "}
@@ -274,6 +271,7 @@ function PurgeJobsDialog({
               type="button"
               variant="destructive"
               onClick={() => mutation.mutate()}
+              disabled={queueNamesQuery.isPending || queueNamesQuery.isError}
             >
               {t("dashboard.queues.purge_jobs")}
             </Button>
