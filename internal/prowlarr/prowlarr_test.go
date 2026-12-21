@@ -534,3 +534,86 @@ func TestServiceTriggerSyncAsyncAndConcurrencyGuard(t *testing.T) {
 		return stErr == nil && !st.Syncing && len(st.Indexers) == 1 && st.Indexers[0].TotalImported == 1
 	}, 2*time.Second, 10*time.Millisecond)
 }
+
+func TestClientRedactsSensitiveQueryParamsInErrorsAndLogs(t *testing.T) {
+	t.Parallel()
+
+	indexers := []Indexer{
+		{ID: 8, Name: "LimeTorrents", DefinitionName: "limetorrents", Protocol: protocolTorrent, Enable: true},
+	}
+
+	indexersJSON, err := json.Marshal(indexers)
+	require.NoError(t, err)
+
+	downloadURL := "http://prowlarr.local:9696/8/download?apikey=" + testProwlarrAPIKey + "&link=abc&token=tok123"
+	rssBody := `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <item>
+    <title>Item.Secret</title>
+    <guid>g-secret</guid>
+    <enclosure url="` +
+		"http://prowlarr.local:9696/8/download?apikey=" + testProwlarrAPIKey + "&amp;link=abc&amp;token=tok123" +
+		`" type="application/x-bittorrent"/>
+  </item>
+</channel></rss>`
+
+	httpClient := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			switch r.URL.Path {
+			case testIndexersPath:
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(bytes.NewReader(indexersJSON)),
+					Header:     make(http.Header),
+				}, nil
+			case "/8/api":
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(bytes.NewBufferString(rssBody)),
+					Header:     make(http.Header),
+				}, nil
+			case "/8/download":
+				return nil, context.DeadlineExceeded
+			default:
+				return nil, errors.New("unexpected path: " + r.URL.Path)
+			}
+		}),
+	}
+
+	cfg := NewDefaultConfig()
+	cfg.Enabled = true
+	cfg.URL = testProwlarrURL
+	cfg.APIKey = testProwlarrAPIKey
+	cfg.RateLimit = 0
+
+	cl, err := NewClient(cfg, httpClient)
+	require.NoError(t, err)
+
+	_, err = cl.DownloadTorrent(context.Background(), downloadURL)
+	require.Error(t, err)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.NotContains(t, err.Error(), testProwlarrAPIKey)
+	assert.NotContains(t, err.Error(), "tok123")
+	assert.Contains(t, err.Error(), "apikey=REDACTED")
+	assert.Contains(t, err.Error(), "token=REDACTED")
+
+	core, logs := observer.New(zapcore.DebugLevel)
+
+	svc := NewService(cfg, NewMemoryStore(), &fakeImporter{}, httpClient, zap.New(core).Sugar())
+	defer svc.Close()
+
+	res, err := svc.SyncAll(context.Background())
+	require.NoError(t, err)
+	require.Len(t, res.Errors, 1)
+	assert.NotContains(t, res.Errors[0], testProwlarrAPIKey)
+	assert.NotContains(t, res.Errors[0], "tok123")
+
+	warnEntries := logs.FilterLevelExact(zapcore.WarnLevel).All()
+	require.Len(t, warnEntries, 1)
+	errField, ok := warnEntries[0].ContextMap()["error"].(string)
+	require.True(t, ok)
+	assert.NotContains(t, errField, testProwlarrAPIKey)
+	assert.NotContains(t, errField, "tok123")
+	assert.Contains(t, errField, "apikey=REDACTED")
+	assert.Contains(t, errField, "token=REDACTED")
+}
