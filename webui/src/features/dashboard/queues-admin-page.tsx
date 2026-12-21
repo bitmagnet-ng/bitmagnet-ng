@@ -19,10 +19,8 @@ import { contentTypeList } from "@/features/torrents/content-types";
 import { useAuth } from "@/lib/auth/auth-context";
 import { api } from "@/lib/graphql/api";
 import type * as generated from "@/lib/graphql/generated";
-import {
-  AVAILABLE_QUEUE_NAMES,
-  QUEUE_STATUS_NAMES,
-} from "./queues-visualize-page";
+import { useQueueJobQueueNames } from "./use-queue-job-queue-names";
+import { QUEUE_STATUS_NAMES } from "./queues-visualize-page";
 
 type Stage = "PENDING" | "REQUESTING" | "DONE";
 
@@ -95,12 +93,14 @@ function PurgeJobsDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const queueNamesQuery = useQueueJobQueueNames({ enabled: open });
   const [stage, setStage] = useState<Stage>("PENDING");
   const [error, setError] = useState<string | null>(null);
   const [queues, setQueues] = useState<string[] | undefined>(undefined);
   const [statuses, setStatuses] = useState<
     generated.QueueJobStatus[] | undefined
   >(undefined);
+  const availableQueues = queueNamesQuery.data ?? [];
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -168,20 +168,35 @@ function PurgeJobsDialog({
                   />
                   <span>{t("general.all")}</span>
                 </label>
-                {AVAILABLE_QUEUE_NAMES.map((q) => (
-                  <label
-                    key={q}
-                    className="flex items-center gap-2 text-sm cursor-pointer"
-                  >
-                    <Checkbox
-                      checked={Boolean(queues?.includes(q))}
-                      onCheckedChange={() =>
-                        toggleItem(queues, AVAILABLE_QUEUE_NAMES, q, setQueues)
-                      }
-                    />
-                    <span className="font-mono text-xs">{q}</span>
-                  </label>
-                ))}
+                {queueNamesQuery.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                ) : queueNamesQuery.isError ? (
+                  <p className="text-xs text-destructive">
+                    {t("general.error")}:{" "}
+                    {queueNamesQuery.error instanceof Error
+                      ? queueNamesQuery.error.message
+                      : String(queueNamesQuery.error)}
+                  </p>
+                ) : availableQueues.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t("general.none")}
+                  </p>
+                ) : (
+                  availableQueues.map((q) => (
+                    <label
+                      key={q}
+                      className="flex items-center gap-2 text-sm cursor-pointer"
+                    >
+                      <Checkbox
+                        checked={Boolean(queues?.includes(q))}
+                        onCheckedChange={() =>
+                          toggleItem(queues, availableQueues, q, setQueues)
+                        }
+                      />
+                      <span className="font-mono text-xs">{q}</span>
+                    </label>
+                  ))
+                )}
               </div>
             </div>
 
@@ -243,6 +258,7 @@ function PurgeJobsDialog({
               type="button"
               variant="destructive"
               onClick={() => mutation.mutate()}
+              disabled={queueNamesQuery.isPending || queueNamesQuery.isError}
             >
               {t("dashboard.queues.purge_jobs")}
             </Button>
