@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import { contentTypeList } from "@/features/torrents/content-types";
 import { useAuth } from "@/lib/auth/auth-context";
 import { api } from "@/lib/graphql/api";
 import type * as generated from "@/lib/graphql/generated";
+import { useQueueJobQueueNames } from "./use-queue-job-queue-names";
 import { QUEUE_STATUS_NAMES } from "./queues-visualize-page";
 
 type Stage = "PENDING" | "REQUESTING" | "DONE";
@@ -92,28 +93,14 @@ function PurgeJobsDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const queueNamesQuery = useQuery({
-    queryKey: ["queueJobQueueNames"],
-    queryFn: ({ signal }) =>
-      api.queueJobs(
-        {
-          input: {
-            limit: 1,
-            facets: { queue: { aggregate: true } },
-          },
-        },
-        signal,
-      ),
-    enabled: open,
-  });
+  const queueNamesQuery = useQueueJobQueueNames({ enabled: open });
   const [stage, setStage] = useState<Stage>("PENDING");
   const [error, setError] = useState<string | null>(null);
   const [queues, setQueues] = useState<string[] | undefined>(undefined);
   const [statuses, setStatuses] = useState<
     generated.QueueJobStatus[] | undefined
   >(undefined);
-  const availableQueues =
-    queueNamesQuery.data?.aggregations.queue?.map((queue) => queue.value) ?? [];
+  const availableQueues = queueNamesQuery.data ?? [];
 
   const mutation = useMutation({
     mutationFn: () =>

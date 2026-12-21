@@ -57,11 +57,7 @@ import {
   type AutoRefreshInterval,
   type QueueTimeframe,
 } from "./metrics-utils";
-
-export const AVAILABLE_QUEUE_NAMES = [
-  "process_torrent",
-  "process_torrent_batch",
-] as const;
+import { useQueueJobQueueNames } from "./use-queue-job-queue-names";
 
 export const QUEUE_STATUS_NAMES: readonly generated.QueueJobStatus[] = [
   "pending",
@@ -69,6 +65,17 @@ export const QUEUE_STATUS_NAMES: readonly generated.QueueJobStatus[] = [
   "retry",
   "failed",
 ] as const;
+
+function getQueueLabel(queueName: string) {
+  switch (queueName) {
+    case "process_torrent":
+      return "single";
+    case "process_torrent_batch":
+      return "batch";
+    default:
+      return queueName;
+  }
+}
 
 type QueueEventFilter = "all" | "created" | "processed" | "failed";
 
@@ -106,6 +113,10 @@ export function QueuesVisualizePage() {
     useState<AutoRefreshInterval>("seconds_30");
   const [showTotalsLegend, setShowTotalsLegend] = useState(true);
   const [showTimelineLegend, setShowTimelineLegend] = useState(true);
+  const queueNamesQuery = useQueueJobQueueNames({
+    refetchInterval: autoRefreshMs[autoRefresh],
+  });
+  const availableQueueNames = queueNamesQuery.data ?? [];
 
   const query = useQuery({
     queryKey: ["queueMetrics", duration, queueFilter, timeframe],
@@ -573,7 +584,7 @@ export function QueuesVisualizePage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="_all">{t("general.all")}</SelectItem>
-                {AVAILABLE_QUEUE_NAMES.map((q) => (
+                {availableQueueNames.map((q) => (
                   <SelectItem key={q} value={q}>
                     {q}
                   </SelectItem>
@@ -590,7 +601,7 @@ export function QueuesVisualizePage() {
               >
                 {t("general.all")}
               </Button>
-              {AVAILABLE_QUEUE_NAMES.map((q) => (
+              {availableQueueNames.map((q) => (
                 <Button
                   key={q}
                   type="button"
@@ -599,7 +610,7 @@ export function QueuesVisualizePage() {
                   className="h-7 px-2 text-xs"
                   onClick={() => setQueueFilter(q)}
                 >
-                  {q === "process_torrent" ? "single" : "batch"}
+                  {getQueueLabel(q)}
                 </Button>
               ))}
             </div>
