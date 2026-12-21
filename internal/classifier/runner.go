@@ -3,6 +3,7 @@ package classifier
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/bitmagnet-ng/bitmagnet-ng/internal/classifier/classification"
@@ -23,6 +24,8 @@ func (r runner) Run(ctx context.Context, workflow string, flags Flags, t model.T
 	if !ok {
 		return classification.Result{}, fmt.Errorf("workflow not found: %s", workflow)
 	}
+
+	// Normalize the runner's copy so every classifier action sees the clean title.
 	t.Name = stripTrackerNamePrefix(t.Name)
 
 	cfs := make(map[string]ref.Val, len(r.flagDefinitions))
@@ -78,10 +81,12 @@ func (r runner) Run(ctx context.Context, workflow string, flags Flags, t model.T
 	return w.run(exCtx)
 }
 
+var trackerNamePrefixRegex = regexp.MustCompile(`(?i)^\s*www\.(?:uindex\.org|torrenting\.com)\s*-\s*`)
+
 func stripTrackerNamePrefix(name string) string {
-	for _, prefix := range []string{"www.uindex.org -", "www.torrenting.com -"} {
-		if len(name) >= len(prefix) && strings.EqualFold(name[:len(prefix)], prefix) {
-			return strings.TrimSpace(name[len(prefix):])
+	if loc := trackerNamePrefixRegex.FindStringIndex(name); loc != nil {
+		if stripped := strings.TrimSpace(name[loc[1]:]); stripped != "" {
+			return stripped
 		}
 	}
 
