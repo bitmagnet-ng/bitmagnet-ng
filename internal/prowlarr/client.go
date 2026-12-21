@@ -8,9 +8,32 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
+
+var sensitiveQueryParams = regexp.MustCompile(`(?i)\b(api_?key|token)=[^&"'\s]+`)
+
+type redactedError struct {
+	err error
+}
+
+func (e redactedError) Error() string {
+	return sensitiveQueryParams.ReplaceAllString(e.err.Error(), "${1}=REDACTED")
+}
+
+func (e redactedError) Unwrap() error {
+	return e.err
+}
+
+func redactError(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return redactedError{err: err}
+}
 
 const (
 	maxRedirects      = 5
@@ -133,7 +156,7 @@ func NewClient(cfg Config, httpClient *http.Client) (*Client, error) {
 func validateBaseURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(raw), "/"))
 	if err != nil {
-		return nil, fmt.Errorf("invalid prowlarr URL: %w", err)
+		return nil, fmt.Errorf("invalid prowlarr URL: %w", redactError(err))
 	}
 
 	scheme := strings.ToLower(u.Scheme)
@@ -203,7 +226,7 @@ func (c *Client) DownloadTorrent(ctx context.Context, rawURL string) (DownloadRe
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
 	if err != nil {
-		return DownloadResult{}, fmt.Errorf("create prowlarr request: %w", err)
+		return DownloadResult{}, fmt.Errorf("create prowlarr request: %w", redactError(err))
 	}
 
 	req.Header.Set("User-Agent", prowlarrUserAgent)
@@ -224,7 +247,7 @@ func (c *Client) DownloadTorrent(ctx context.Context, rawURL string) (DownloadRe
 			}
 		}
 
-		return DownloadResult{}, fmt.Errorf("prowlarr request failed: %w", err)
+		return DownloadResult{}, fmt.Errorf("prowlarr request failed: %w", redactError(err))
 	}
 
 	defer func() {
@@ -278,7 +301,7 @@ func isRedirectStatus(code int) bool {
 func (c *Client) getBytes(ctx context.Context, rawURL string, maxBytes int64, sendAPIKey bool) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("create prowlarr request: %w", err)
+		return nil, fmt.Errorf("create prowlarr request: %w", redactError(err))
 	}
 
 	req.Header.Set("User-Agent", prowlarrUserAgent)
@@ -289,7 +312,7 @@ func (c *Client) getBytes(ctx context.Context, rawURL string, maxBytes int64, se
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("prowlarr request failed: %w", err)
+		return nil, fmt.Errorf("prowlarr request failed: %w", redactError(err))
 	}
 
 	defer func() {

@@ -32,6 +32,15 @@ func TestDefaultBootstrapNodesValid(t *testing.T) {
 
 		seen[node] = struct{}{}
 	}
+
+	// Ensure dead bootstrap domains discovered during soak testing remain removed.
+	for _, dead := range []string{
+		"dht.anacrolix.link:42069",
+		"router.bittorrent.cloud:42069",
+		"router.bitcomet.com:6881",
+	} {
+		assert.NotContains(t, nodes, dead)
+	}
 }
 
 func TestDefaultPeerRefreshConfig(t *testing.T) {
