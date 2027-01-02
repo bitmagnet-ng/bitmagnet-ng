@@ -1,0 +1,141 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits", ":dependencyDashboard"],
+  "timezone": "UTC",
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 2,
+  "platformAutomerge": true,
+  "rebaseWhen": "conflicting",
+  "osvVulnerabilityAlerts": true,
+  "postUpdateOptions": ["gomodTidy"],
+  "ignorePaths": ["Dockerfile_dev"],
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["security", "dependencies"],
+    "commitMessagePrefix": "fix(security):",
+    "automerge": true,
+    "automergeType": "pr",
+    "dependencyDashboardApproval": false,
+    "minimumReleaseAge": null,
+    "rebaseWhen": "behind-base-branch",
+    "schedule": ["at any time"]
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on monday"],
+    "commitMessagePrefix": "build(deps):",
+    "automerge": false
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Keep pinned Go versions in GitHub Actions workflows in sync with Docker builder images",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": [
+        "go-version:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "depNameTemplate": "go",
+      "datasourceTemplate": "golang-version",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "Keep OCI org.opencontainers.image.base.name Alpine label aligned with FROM alpine",
+      "managerFilePatterns": ["/(^|/)((ci|goreleaser)\\.)?Dockerfile$/"],
+      "matchStrings": [
+        "org\\.opencontainers\\.image\\.base\\.name=\"alpine:(?<currentValue>\\d+\\.\\d+(?:\\.\\d+)?)\""
+      ],
+      "depNameTemplate": "alpine",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Track pinned golangci-lint version in CI checks workflow",
+      "managerFilePatterns": ["/^\\.github/workflows/checks\\.ya?ml$/"],
+      "matchStrings": [
+        "uses:\\s*golangci/golangci-lint-action@v\\d+[\\s\\S]*?version:\\s*(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "golangci/golangci-lint",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "Track pinned GoReleaser version in release workflow",
+      "managerFilePatterns": ["/^\\.github/workflows/ghcr\\.ya?ml$/"],
+      "matchStrings": [
+        "uses:\\s*goreleaser/goreleaser-action@v\\d+[\\s\\S]*?version:\\s*(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "goreleaser/goreleaser",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Require a 3-day release age cooldown on routine npm/Bun updates to mitigate supply-chain attacks (bypassed for vulnerabilityAlerts)",
+      "matchDatasources": ["npm"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Group and auto-merge Go toolchain patch releases across Dockerfiles and CI workflows as security fixes",
+      "matchDatasources": ["golang-version", "docker"],
+      "matchPackageNames": ["go", "golang"],
+      "matchFileNames": ["Dockerfile", "ci.Dockerfile", ".github/workflows/**"],
+      "matchUpdateTypes": ["patch"],
+      "groupName": "go-toolchain-patch",
+      "commitMessagePrefix": "fix(security):",
+      "addLabels": ["security"],
+      "automerge": true,
+      "automergeType": "pr",
+      "rebaseWhen": "behind-base-branch",
+      "schedule": ["at any time"]
+    },
+    {
+      "description": "Group Alpine base image updates across Dockerfiles and OCI labels",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["alpine"],
+      "groupName": "alpine-base-image",
+      "commitMessagePrefix": "build(deps):",
+      "schedule": ["before 6am on monday"]
+    },
+    {
+      "description": "Group weekly non-security Go minor and patch updates",
+      "matchManagers": ["gomod"],
+      "excludePackageNames": ["go"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "go-dependencies",
+      "commitMessagePrefix": "build(deps):",
+      "schedule": ["before 6am on monday"]
+    },
+    {
+      "description": "Group weekly non-security Web UI minor and patch updates",
+      "matchFileNames": ["webui/**"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "webui-dependencies",
+      "commitMessagePrefix": "build(deps):",
+      "schedule": ["before 6am on monday"]
+    },
+    {
+      "description": "Group weekly non-security docs minor and patch updates",
+      "matchFileNames": ["docs/**"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "docs-dependencies",
+      "commitMessagePrefix": "build(deps):",
+      "schedule": ["before 6am on monday"]
+    },
+    {
+      "description": "Group weekly GitHub Actions minor and patch updates",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "github-actions",
+      "commitMessagePrefix": "build(deps):",
+      "schedule": ["before 6am on monday"]
+    },
+    {
+      "description": "Gate non-security major updates behind Dependency Dashboard approval",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    }
+  ]
+}

@@ -1,0 +1,203 @@
+name: Auto Security Release
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: auto-security-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  prepare-security-release-pr:
+    name: Prepare security patch release PR
+    if: "${{ startsWith(github.event.head_commit.message, 'fix(security):') }}"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check release app configuration
+        id: config
+        env:
+          APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
+        run: |
+          if [ -z "$APP_CLIENT_ID" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Auto Security Release skipped"
+              echo ""
+              echo "Repository variable \`RELEASE_APP_CLIENT_ID\` is not set yet. Configure the release GitHub App to enable zero-touch security patch releases."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint GitHub App token
+        if: steps.config.outputs.configured == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Checkout repository
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Set up Node
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Check security release eligibility
+        if: steps.config.outputs.configured == 'true'
+        id: check
+        run: |
+          node .github/scripts/security-release.mjs should-release >> "$GITHUB_OUTPUT"
+
+      - name: Report skipped release
+        if: steps.config.outputs.configured == 'true' && steps.check.outputs.should_release != 'true'
+        env:
+          REASON: ${{ steps.check.outputs.reason }}
+          LATEST_TAG: ${{ steps.check.outputs.latest_tag }}
+        run: |
+          {
+            echo "### Auto Security Release skipped"
+            echo ""
+            echo "- Reason: \`${REASON}\`"
+            if [ -n "$LATEST_TAG" ]; then
+              echo "- Latest stable tag: \`${LATEST_TAG}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update changelog and open auto-merge release PR
+        if: steps.config.outputs.configured == 'true' && steps.check.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          LATEST_TAG: ${{ steps.check.outputs.latest_tag }}
+          NEXT_VERSION: ${{ steps.check.outputs.next_version }}
+          NEXT_TAG: ${{ steps.check.outputs.next_tag }}
+        run: |
+          BOT_USER="${APP_SLUG}[bot]"
+          BOT_ID="$(gh api "users/${BOT_USER}" --jq .id)"
+          git config user.name "$BOT_USER"
+          git config user.email "${BOT_ID}+${BOT_USER}@users.noreply.github.com"
+
+          BRANCH="chore/release-${NEXT_TAG}"
+          RELEASE_DATE="$(date -u +%Y-%m-%d)"
+
+          git checkout -B "$BRANCH"
+          node .github/scripts/security-release.mjs update-changelog \
+            --version "$NEXT_VERSION" \
+            --since "$LATEST_TAG" \
+            --date "$RELEASE_DATE"
+
+          if git diff --quiet CHANGELOG.md; then
+            echo "CHANGELOG.md already up to date for ${NEXT_TAG}."
+            exit 0
+          fi
+
+          git add CHANGELOG.md
+          git commit -m "chore(release): prepare ${NEXT_TAG} changelog"
+          git push --force-with-lease origin "$BRANCH"
+
+          gh label create auto-security-release \
+            --color "0e8a16" \
+            --description "Automated zero-touch security patch release PR" \
+            --force || true
+
+          PR_URL="$(gh pr list --head "$BRANCH" --base main --state open --json url --jq '.[0].url // empty')"
+          if [ -z "$PR_URL" ]; then
+            PR_BODY="$(printf '%s\n\n%s\n' \
+              "Automated zero-touch security patch release preparing \`${NEXT_TAG}\` from \`${LATEST_TAG}\`." \
+              "Once required CI checks pass, this PR will auto-merge and tag \`${NEXT_TAG}\` to publish binaries and container images.")"
+            PR_URL="$(gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore(release): prepare ${NEXT_TAG} changelog" \
+              --label auto-security-release \
+              --body "$PR_BODY")"
+          else
+            gh pr edit "$PR_URL" --add-label auto-security-release
+          fi
+
+          gh pr merge "$PR_URL" --auto --squash --delete-branch
+
+  tag-security-release:
+    name: Tag merged security patch release
+    if: "${{ startsWith(github.event.head_commit.message, 'chore(release): prepare v') }}"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check release app configuration
+        id: config
+        env:
+          APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
+        run: |
+          if [ -z "$APP_CLIENT_ID" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint GitHub App token
+        if: steps.config.outputs.configured == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Checkout repository
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Set up Node
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Parse release prep commit
+        if: steps.config.outputs.configured == 'true'
+        id: parse
+        run: |
+          node .github/scripts/security-release.mjs parse-release-commit >> "$GITHUB_OUTPUT"
+
+      - name: Verify auto-security-release label and push tag
+        if: steps.config.outputs.configured == 'true' && steps.parse.outputs.is_release_prep == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          TAG: ${{ steps.parse.outputs.tag }}
+          PR_NUMBER: ${{ steps.parse.outputs.pr_number }}
+        run: |
+          HAS_LABEL="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" \
+            --jq '[.labels[].name] | index("auto-security-release") != null')"
+          if [ "$HAS_LABEL" != "true" ]; then
+            echo "PR #${PR_NUMBER} does not carry the auto-security-release label; skipping automatic tag."
+            exit 0
+          fi
+
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "Tag ${TAG} already exists; skipping."
+            exit 0
+          fi
+
+          BOT_USER="${APP_SLUG}[bot]"
+          BOT_ID="$(gh api "users/${BOT_USER}" --jq .id)"
+          git config user.name "$BOT_USER"
+          git config user.email "${BOT_ID}+${BOT_USER}@users.noreply.github.com"
+
+          git tag -a "$TAG" -m "$TAG" HEAD
+          git push origin "refs/tags/${TAG}"
