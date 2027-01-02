@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.1] - 2027-01-02
+
+### Security
+
+- Upgraded `github.com/jackc/pgx/v5` to `v5.14.0` (#94), patching three security advisories:
+  - `GHSA-w722-7wvf-5whx` (high): `sslmode=verify-ca` without a root certificate (`sslrootcert` / `POSTGRES_SSL_ROOT_CERT_PATH`) previously verified against system roots without checking the server hostname. `verify-ca` without a root certificate now also verifies the hostname (matching `verify-full`); configure `sslrootcert` to keep `verify-ca` behavior when the server hostname does not match the certificate.
+  - `GHSA-xj8m-whmx-jxhc` (medium): SQL injection in non-default simple-protocol argument sanitization for unquoted identifiers.
+  - `GHSA-6h54-xp68-7vc5` (medium): row injection through oversized `CopyFrom` fields.
+
+### Changed
+
+- Upgraded Go dependencies across `go.mod`, including `github.com/anacrolix/torrent` (`v1.66.2`), `github.com/bits-and-blooms/bloom/v3` (`v3.7.3`, rejecting null/empty bitset JSON that previously panicked on use), `github.com/go-viper/mapstructure/v2` (`v2.6.0`), `github.com/grafana/pyroscope-go/godeltaprof` (`v0.1.13`), `github.com/jedib0t/go-pretty/v6` (`v6.10.0`), `github.com/vektah/gqlparser/v2` (`v2.5.67`), `golang.org/x/crypto` (`v0.62.0`), `golang.org/x/net` (`v0.65.0`), and test dependencies (`ginkgo/v2`, `gomega`) (#93, #94).
+
 ## [1.0.0] - 2026-12-22
 
 First stable `bitmagnet-ng` 1.x release, consolidating the React 19 Web UI, VitePress documentation, Prowlarr/RSS/import ingestion, built-in auth/RBAC with JWT revocation, pluggable external/Armiger classifiers, Torznab compound filtering and ID fallback search, background DHT peer refresh, and security/stability hardening verified across `v1.0.0-rc.1` through `v1.0.0-rc.6`.
