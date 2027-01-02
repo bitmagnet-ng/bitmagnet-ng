@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.2] - 2027-01-02
+
+### Security
+
+- Update module github.com/google/cel-go to v0.30.0 [SECURITY] (#99)
+
+### Fixed
+
+- Use valid Renovate rebaseWhen value 'automerging' (#98)
+
+### Changed
+
+- Switch to Renovate and add zero-touch security patch releases (#96)
+
 ## [1.0.1] - 2027-01-02
 
 ### Security
